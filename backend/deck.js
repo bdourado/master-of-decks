@@ -5,7 +5,8 @@ export const deck = [
     "band": "Black Sabbath",
     "year": 1970,
     "cover": "https://www.metal-archives.com/images/4/8/5/485.jpg",
-    "attributes": { "year": 1970, "heaviness": 65, "complexity": 50, "influence": 100, "duration": 42.1 }
+    "attributes": { "year": 1970, "heaviness": 65, "complexity": 50, "influence": 100, "duration": 42.1 },
+    "special": "eddie"
   },
   {
     "id": 2,
@@ -85,7 +86,8 @@ export const deck = [
     "band": "Iron Maiden",
     "year": 1984,
     "cover": "https://www.metal-archives.com/images/7/7/77.jpg",
-    "attributes": { "year": 1984, "heaviness": 76, "complexity": 78, "influence": 93, "duration": 50.8 }
+    "attributes": { "year": 1984, "heaviness": 76, "complexity": 78, "influence": 93, "duration": 50.8 },
+    "special": "eddie"
   },
   {
     "id": 12,
@@ -108,7 +110,7 @@ export const deck = [
     "album": "Master of Puppets",
     "band": "Metallica",
     "year": 1986,
-    "cover": "https://www.metal-archives.com/images/2/1/2/212.jpg",
+    "cover": "https://www.metal-archives.com/images/5/4/7/547.jpg",
     "attributes": { "year": 1986, "heaviness": 88, "complexity": 82, "influence": 100, "duration": 54.8 }
   },
   {
@@ -140,7 +142,7 @@ export const deck = [
     "album": "Among the Living",
     "band": "Anthrax",
     "year": 1987,
-    "cover": "https://www.metal-archives.com/images/1/8/3/8/1838.jpg",
+    "cover": "https://www.metal-archives.com/images/1/8/3/8/1838.jpeg",
     "attributes": { "year": 1987, "heaviness": 82, "complexity": 72, "influence": 88, "duration": 50.2 }
   },
   {
@@ -204,7 +206,7 @@ export const deck = [
     "album": "Painkiller",
     "band": "Judas Priest",
     "year": 1990,
-    "cover": "https://www.metal-archives.com/images/4/6/5/465.jpg",
+    "cover": "https://www.metal-archives.com/images/4/6/5/465.jpeg",
     "attributes": { "year": 1990, "heaviness": 90, "complexity": 80, "influence": 94, "duration": 46.1 }
   },
   {

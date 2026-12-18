@@ -1,205 +1,139 @@
 <script setup>
 import { ref, computed } from 'vue';
+import { MIN_PLAYERS, MAX_PLAYERS, ROUND_OPTIONS } from '@/composables';
+import CardBack from './CardBack.vue';
+import Icon from './Icon.vue';
+import OptionPicker from './OptionPicker.vue';
 
 const props = defineProps({
-  roomId: {
-    type: String,
-    required: true
-  },
-  players: {
-    type: Array,
-    required: true
-  },
-  selfId: {
-    type: String,
-    required: true
-  }
+  roomId: { type: String, required: true },
+  players: { type: Array, required: true },
+  selfId: { type: String, required: true },
+  maxRounds: { type: Number, default: null } // null = no limit
 });
-
-const emit = defineEmits(['startGame', 'leaveRoom', 'addBot', 'removePlayer']);
+const emit = defineEmits(['startGame', 'leaveRoom', 'addBot', 'removePlayer', 'setMaxRounds']);
 
 const copied = ref(false);
-
-const shareLink = computed(() => {
-  return `${window.location.origin}?room=${props.roomId}`;
-});
-
-const isHost = computed(() => {
-  const me = props.players.find(p => p.id === props.selfId);
-  return me ? me.isHost : false;
-});
+const linkInput = ref(null);
+const shareLink = computed(() => `${window.location.origin}${window.location.pathname}?room=${props.roomId}`);
+const isHost = computed(() => !!props.players.find((p) => p.id === props.selfId)?.isHost);
+const canStart = computed(() => props.players.filter((p) => !p.isDisconnected).length >= MIN_PLAYERS);
 
 const copyLink = async () => {
   try {
     await navigator.clipboard.writeText(shareLink.value);
-    copied.value = true;
-    setTimeout(() => {
-      copied.value = false;
-    }, 2000);
-  } catch (err) {
-    console.error('Failed to copy text: ', err);
+  } catch {
+    // The clipboard API needs HTTPS; on a local network fall back to the old way.
+    linkInput.value.select();
+    if (!document.execCommand('copy')) return;
   }
+  copied.value = true;
+  setTimeout(() => (copied.value = false), 2000);
 };
 </script>
 
 <template>
-  <div class="min-h-screen flex flex-col items-center justify-center bg-zinc-950 text-zinc-100 px-4 relative overflow-hidden select-none">
-    <!-- Dark Metal Atmospheric background -->
-    <div class="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(249,115,22,0.08)_0%,transparent_70%)] pointer-events-none"></div>
-    <div class="absolute top-1/4 left-1/4 w-96 h-96 bg-red-900/5 rounded-full blur-3xl pointer-events-none"></div>
+  <main class="lobby">
+    <header>
+      <h1>Backstage</h1>
+      <p>Room <strong>{{ roomId }}</strong></p>
+    </header>
 
-    <div class="w-full max-w-lg z-10 space-y-6">
-      <!-- Header -->
-      <div class="text-center">
-        <span class="px-3 py-1 rounded-full text-[10px] font-bold bg-red-950 border border-red-800 text-red-400 tracking-widest uppercase">
-          Backstage / Lobby
-        </span>
-        <h1 class="text-3xl font-extrabold uppercase tracking-tight text-zinc-100 mt-3 font-mono">
-          Cranking the amps while we wait for the rest of the band to show up...
-        </h1>
-      </div>
+    <ul class="seats" :aria-label="`Players, ${players.length} of ${MAX_PLAYERS}`">
+      <li v-for="p in players" :key="p.id" class="seat taken" :class="{ me: p.id === selfId, away: p.isDisconnected }">
+        <Icon :name="p.isBot ? 'bot' : 'pick'" class="avatar" />
+        <b>{{ p.name }}</b>
+        <span>{{ p.isDisconnected ? 'Offline' : p.id === selfId ? 'You' : p.isBot ? 'Bot' : 'Ready' }}</span>
+        <Icon v-if="p.isHost" name="crown" class="host" />
+        <button v-if="isHost && p.isBot" class="remove" :aria-label="`Remove ${p.name}`" @click="emit('removePlayer', p.id)">
+          <Icon name="close" />
+        </button>
+      </li>
+      <li v-for="i in MAX_PLAYERS - players.length" :key="`empty-${i}`" class="seat empty">
+        <CardBack />
+        <button v-if="isHost && i === 1" class="btn add" @click="emit('addBot')">Add bot</button>
+      </li>
+    </ul>
 
-      <!-- Main Room Card -->
-      <div class="bg-zinc-900/90 border border-zinc-800 rounded-2xl p-6 shadow-2xl backdrop-blur-md relative overflow-hidden space-y-6">
-        <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-red-600 to-amber-500"></div>
-
-        <!-- Room ID Details -->
-        <div class="text-center py-4 bg-zinc-950/60 rounded-xl border border-zinc-800/80">
-          <p class="text-zinc-500 text-xs uppercase tracking-wider font-semibold mb-1">Room Code</p>
-          <p class="text-4xl font-black font-mono tracking-[0.2em] text-transparent bg-clip-text bg-gradient-to-r from-red-500 to-orange-500 select-all">
-            {{ roomId }}
-          </p>
-        </div>
-
-        <!-- Share Link -->
-        <div class="space-y-2">
-          <label class="block text-zinc-400 text-xs uppercase tracking-wider font-bold">Invite Friends</label>
-          <div class="flex gap-2">
-            <input 
-              type="text" 
-              readonly 
-              :value="shareLink"
-              class="flex-1 bg-zinc-950 border border-zinc-850 rounded-xl px-4 py-2.5 text-xs text-zinc-400 font-mono focus:outline-none select-all"
-            />
-            <button 
-              @click="copyLink"
-              class="px-5 rounded-xl font-bold text-xs uppercase font-mono tracking-wider transition-all duration-200 shrink-0 flex items-center gap-1.5 border cursor-pointer"
-              :class="copied 
-                ? 'bg-emerald-950 border-emerald-800 text-emerald-400' 
-                : 'bg-zinc-800 border-zinc-700 hover:bg-zinc-700 text-zinc-200'
-              "
-            >
-              <svg v-if="copied" xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7" />
-              </svg>
-              <span>{{ copied ? 'Copied!' : 'Copy' }}</span>
-            </button>
-          </div>
-        </div>
-
-        <!-- Player List -->
-        <div class="space-y-3">
-          <div class="flex justify-between items-center">
-            <label class="text-zinc-400 text-xs uppercase tracking-wider font-bold">Band Members ({{ players.length }}/4)</label>
-            <span class="text-[10px] font-mono text-zinc-500">Minimum 2 to start</span>
-          </div>
-
-          <div class="grid gap-2">
-            <!-- Joined Players -->
-            <div 
-              v-for="p in players" 
-              :key="p.id" 
-              class="flex items-center justify-between px-4 py-3 bg-zinc-950/80 border rounded-xl"
-              :class="p.id === selfId ? 'border-red-900/50 bg-red-950/5' : 'border-zinc-850'"
-            >
-              <div class="flex items-center gap-2.5">
-                <!-- Avatar / Instrument -->
-                <div class="w-8 h-8 rounded-lg bg-zinc-900 border border-zinc-800 flex items-center justify-center font-mono text-sm font-bold text-zinc-400 shrink-0">
-                  🎸
-                </div>
-                <div>
-                  <span class="font-bold text-sm tracking-wide" :class="p.id === selfId ? 'text-red-400' : 'text-zinc-200'">
-                    {{ p.name }}
-                  </span>
-                  <span v-if="p.id === selfId" class="text-[10px] text-zinc-500 font-mono ml-1.5">(Você)</span>
-                </div>
-              </div>
-
-              <!-- Badges -->
-              <div class="flex items-center">
-                <span v-if="p.isBot" class="px-2 py-0.5 rounded bg-blue-950 border border-blue-900 text-blue-400 text-[10px] font-extrabold tracking-wider uppercase font-mono mr-1.5">
-                  🤖 BOT
-                </span>
-                <span v-if="p.isHost" class="px-2 py-0.5 rounded bg-amber-950 border border-amber-900 text-amber-500 text-[10px] font-extrabold tracking-wider uppercase font-mono">
-                  ★ LEADER
-                </span>
-                <span v-else-if="!p.isBot" class="px-2 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-zinc-500 text-[10px] font-medium uppercase font-mono">
-                  Pronto
-                </span>
-                
-                <button 
-                  v-if="isHost && p.isBot" 
-                  @click="emit('removePlayer', p.id)"
-                  class="ml-2 bg-red-950/60 hover:bg-red-900/80 border border-red-800/80 hover:border-red-700 text-red-400 p-1 w-6 h-6 rounded-lg text-xs font-bold font-mono transition-all inline-flex items-center justify-center cursor-pointer"
-                  title="Remover Bot"
-                >
-                  ✕
-                </button>
-              </div>
-            </div>
-
-            <!-- Empty slots -->
-            <div 
-              v-for="i in (4 - players.length)" 
-              :key="'empty-' + i" 
-              class="flex items-center justify-center py-3.5 border border-dashed border-zinc-850 rounded-xl bg-zinc-950/20 text-zinc-700 text-xs font-mono select-none"
-            >
-              <span class="animate-pulse">Waiting for one more bandmate...</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- Start/Action controls -->
-        <div class="pt-4 space-y-3">
-          <!-- Add Bot button for Host -->
-          <div v-if="isHost && players.length < 4" class="pb-1">
-            <button 
-              @click="emit('addBot')"
-              class="w-full bg-zinc-850 hover:bg-zinc-800 text-zinc-200 border border-zinc-750 font-bold py-3.5 px-4 rounded-xl text-xs uppercase font-mono tracking-wider transition-all transform hover:-translate-y-0.5 active:translate-y-0 shadow-lg cursor-pointer"
-            >
-              🤖 Add Metal Bot
-            </button>
-          </div>
-
-          <!-- Start button for Host -->
-          <div v-if="isHost">
-            <button 
-              @click="emit('startGame')"
-              :disabled="players.length < 2"
-              class="w-full bg-gradient-to-r from-red-700 to-orange-600 hover:from-red-600 hover:to-orange-500 disabled:from-zinc-800 disabled:to-zinc-800 disabled:text-zinc-600 disabled:border-zinc-850 disabled:cursor-not-allowed text-white font-extrabold py-4 px-4 rounded-xl shadow-xl hover:shadow-red-900/20 transition-all border border-red-800/50 uppercase tracking-widest text-sm font-mono"
-            >
-              START THE SHOW ⚡
-            </button>
-            <p v-if="players.length < 2" class="text-center text-[10px] text-red-500/80 font-mono mt-2">
-              Invite at least one more player to kick off the chaos!
-            </p>
-          </div>
-
-          <!-- Non-Host Status display -->
-          <div v-else class="text-center py-3 bg-zinc-950/40 rounded-xl border border-zinc-850">
-            <p class="text-xs text-zinc-400 font-mono animate-pulse">
-              Waiting for the band leader to start the show...
-            </p>
-          </div>
-
-          <button 
-            @click="emit('leaveRoom')"
-            class="w-full bg-transparent hover:bg-zinc-900 text-zinc-500 hover:text-zinc-300 font-bold py-2 rounded-xl text-xs uppercase font-mono tracking-wider transition-all cursor-pointer"
-          >
-            Leave Room
-          </button>
+    <section class="plate panel">
+      <div>
+        <label for="link">Invite friends</label>
+        <div class="share">
+          <input id="link" ref="linkInput" class="field" readonly :value="shareLink" @focus="$event.target.select()" />
+          <button class="btn" @click="copyLink">{{ copied ? 'Copied' : 'Copy link' }}</button>
         </div>
       </div>
-    </div>
-  </div>
+
+      <template v-if="isHost">
+        <OptionPicker
+          :modelValue="maxRounds"
+          legend="Rounds"
+          :options="ROUND_OPTIONS"
+          @update:modelValue="emit('setMaxRounds', $event)"
+        />
+        <button class="btn btn-blood start" :disabled="!canStart" @click="emit('startGame')">
+          <Icon name="bolt" /> Start the show
+        </button>
+        <p v-if="!canStart" class="hint">You need at least {{ MIN_PLAYERS }} players. Invite someone or add a bot.</p>
+      </template>
+      <p v-else class="hint">{{ maxRounds ? `${maxRounds} rounds, most cards wins.` : 'No round limit: take every card to win.' }}</p>
+      <p v-if="!isHost" class="hint">Waiting for the host to start the show.</p>
+
+      <button class="btn btn-quiet" @click="emit('leaveRoom')">Leave room</button>
+    </section>
+  </main>
 </template>
+
+<style scoped>
+.lobby { display: grid; align-content: center; justify-items: center; gap: 32px; min-height: 100dvh; padding: 32px 16px; }
+header { text-align: center; }
+h1 { font-family: var(--font-display); font-size: 68px; line-height: 1; text-shadow: 0 0 30px rgb(214 20 31 / .9); }
+header p { font-size: 24px; }
+header strong { color: #ffb26b; font-size: 32px; letter-spacing: .12em; }
+.seats { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; }
+.seat { position: relative; width: 156px; aspect-ratio: 5 / 7; }
+.taken {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 10px;
+  border: 6px solid #0e0c0d;
+  border-radius: 12px;
+  background: radial-gradient(120% 90% at 50% 45%, transparent 55%, rgb(110 70 25 / .38)), var(--bone);
+  color: var(--ink);
+  text-align: center;
+  box-shadow: 0 14px 30px rgb(0 0 0 / .7);
+  animation: land .35s cubic-bezier(.2, .9, .3, 1.2);
+}
+.me { box-shadow: 0 0 0 2px var(--ember), 0 14px 30px rgb(0 0 0 / .7); }
+.away { filter: grayscale(1) brightness(.6); }
+.avatar { margin-bottom: 8px; font-size: 54px; color: var(--blood); }
+.taken b { max-width: 100%; font-family: var(--font-display); font-size: 25px; font-weight: 400; line-height: 1; overflow-wrap: anywhere; }
+.taken span { font-weight: 600; }
+.host { position: absolute; top: 8px; left: 8px; font-size: 22px; }
+.remove { position: absolute; top: 0; right: 0; display: grid; place-items: center; width: 44px; height: 44px; font-size: 16px; }
+.remove:hover { color: var(--blood); }
+.empty .card-back { opacity: .28; }
+.add { position: absolute; inset: 50% 14px auto; transform: translateY(-50%); }
+.add:active:not(:disabled) { transform: translateY(calc(-50% + 3px)); }
+.panel { display: grid; gap: 14px; width: min(480px, 100%); padding: 26px; }
+.panel > div > label { display: block; margin-bottom: 6px; font-weight: 700; }
+.share { display: flex; gap: 8px; }
+.share .field { font-size: 17px; }
+.share .btn { flex: none; min-width: 112px; }
+.start { min-height: 58px; font-size: 24px; }
+.hint { color: #d0c8bb; text-align: center; }
+@keyframes land { from { opacity: 0; transform: translateY(-40px) rotate(-8deg); } }
+@media (max-width: 640px) {
+  .lobby { gap: 22px; }
+  h1 { font-size: 54px; }
+  .seats { gap: 10px; }
+  .seat { width: calc((100% - 20px) / 3); min-width: 100px; }
+  .taken { padding: 4px; border-width: 4px; }
+  .avatar { font-size: 36px; }
+  .taken b { font-size: 20px; }
+  .add { inset: 50% 6px auto; padding: 6px; font-size: 16px; }
+}
+</style>

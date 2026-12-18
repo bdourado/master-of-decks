@@ -1,88 +1,58 @@
-import { ref, onMounted, onUnmounted } from 'vue';
+import { ref, shallowRef, onMounted, onUnmounted } from 'vue';
 import { io } from 'socket.io-client';
 
-// Retrieve the socket URL from Vite environment variables
-const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || 'http://localhost:3000';
+const isLocal = (hostname) => ['localhost', '127.0.0.1'].includes(hostname);
+
+function getSocketUrl() {
+  const { protocol, hostname, origin } = window.location;
+  const configured = import.meta.env.VITE_SOCKET_URL;
+  if (configured) {
+    const url = new URL(configured);
+    // "localhost" only exists on the dev machine: friends on the network must reach its address.
+    if (isLocal(url.hostname) && !isLocal(hostname)) url.hostname = hostname;
+    return url.origin;
+  }
+  return import.meta.env.DEV ? `${protocol}//${hostname}:3000` : origin;
+}
 
 export function useSocket() {
-    const socket = ref(null);
-    const isConnected = ref(false);
+  // shallowRef: a deep proxy would break the internals of the socket instance.
+  const socket = shallowRef(null);
+  const isConnected = ref(false);
+  const pending = [];
 
-    /**
-     * Initializes the socket connection and sets up global status listeners
-     */
-    const connect = () => {
-        if (socket.value?.connected) return;
+  const connect = () => {
+    if (socket.value) {
+      if (!socket.value.active) socket.value.connect();
+      return;
+    }
+    socket.value = io(getSocketUrl(), { transports: ['websocket', 'polling'] });
+    socket.value.on('connect', () => {
+      isConnected.value = true;
+      pending.splice(0).forEach((cb) => cb());
+    });
+    socket.value.on('disconnect', () => {
+      isConnected.value = false;
+    });
+  };
 
-        socket.value = io(SOCKET_URL, {
-            autoConnect: true,
-            transports: ['websocket'], // Forces WebSocket transport layer directly
-        });
+  /** Sends right away, or as soon as the connection is up. */
+  const emit = (event, data) => {
+    connect();
+    if (socket.value.connected) socket.value.emit(event, data);
+    else pending.push(() => socket.value.emit(event, data));
+  };
 
-        socket.value.on('connect', () => {
-            isConnected.value = true;
-        });
-
-        socket.value.on('disconnect', () => {
-            isConnected.value = false;
-        });
-    };
-
-    /**
-     * Disconnects the current socket instance safely
-     */
-    const disconnect = () => {
-        if (socket.value) {
-            socket.value.disconnect();
-        }
-    };
-
-    /**
-     * Emits a payload to a specific event on the server
-     * @param {string} event - The name of the event
-     * @param {any} data - The payload to be sent
-     */
-    const emit = (event, data) => {
-        if (socket.value) {
-            socket.value.emit(event, data);
-        } else {
-            console.warn(`Socket is not connected. Cannot emit event: ${event}`);
-        }
-    };
-
-    /**
-     * Registers an event listener that automatically cleans up when the component unmounts
-     * @param {string} event - The name of the event to listen to
-     * @param {Function} callback - The execution block when the event triggers
-     */
-    const on = (event, callback) => {
-        onMounted(() => {
-            if (!socket.value) connect();
-            socket.value?.on(event, callback);
-        });
-
-        // Automatically unregisters the event to prevent memory leaks across views
-        onUnmounted(() => {
-            socket.value?.off(event, callback);
-        });
-    };
-
-    // Auto-connect when the composable is instantiated within a component
+  const on = (event, callback) => {
     onMounted(() => {
-        connect();
+      connect();
+      socket.value.on(event, callback);
     });
+    onUnmounted(() => socket.value?.off(event, callback));
+  };
 
-    // Optional global cleanup when the component hosting the socket unmounts
-    onUnmounted(() => {
-        disconnect();
-    });
+  onMounted(connect);
+  onUnmounted(() => socket.value?.disconnect());
 
-    return {
-        socket,
-        isConnected,
-        connect,
-        disconnect,
-        emit,
-        on
-    };
+  return { isConnected, emit, on };
 }
